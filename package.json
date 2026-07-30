@@ -1,7 +1,7 @@
 {
   "name": "downmark",
   "version": "0.1.0",
-  "description": "Markdown a un árbol de nodos, no a HTML. Sin dependencias.",
+  "description": "Markdown to a node tree, not to HTML. No dependencies.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -13,5 +13,22 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.js\""
   },
-  "license": "MIT"
+  "keywords": [
+    "markdown",
+    "parser",
+    "ast",
+    "node-tree",
+    "xss",
+    "no-dependencies"
+  ],
+  "author": "Sebastián Grignoli",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/neitanod/downmark.git"
+  },
+  "bugs": {
+    "url": "https://github.com/neitanod/downmark/issues"
+  },
+  "homepage": "https://github.com/neitanod/downmark#readme"
 }
