@@ -1,0 +1,17 @@
+{
+  "name": "downmark",
+  "version": "0.1.0",
+  "description": "Markdown a un árbol de nodos, no a HTML. Sin dependencias.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "license": "MIT"
+}
