@@ -30,6 +30,15 @@ function safeHref(href) {
   return '#'
 }
 
+// La alineación sale como atributo `style` con un valor de una lista cerrada, no con lo
+// que venga del markdown: un style armado con texto del usuario es una vía de inyección.
+function alignAttr(align) {
+  if (align === 'left' || align === 'right' || align === 'center') {
+    return ` style="text-align:${align}"`
+  }
+  return ''
+}
+
 export function toHTML(nodes) {
   return nodes.map(nodeToHTML).join('')
 }
@@ -64,6 +73,22 @@ function nodeToHTML(n) {
       return `<ol>${toHTML(n.children)}</ol>`
     case 'item':
       return `<li>${toHTML(n.children)}</li>`
+    case 'table': {
+      const head = n.header
+        .map((c, k) => `<th${alignAttr(n.align?.[k])}>${toHTML(c.children)}</th>`)
+        .join('')
+      const body = n.children
+        .map(
+          (row) =>
+            '<tr>' +
+            row.children
+              .map((c, k) => `<td${alignAttr(n.align?.[k])}>${toHTML(c.children)}</td>`)
+              .join('') +
+            '</tr>',
+        )
+        .join('')
+      return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+    }
     case 'hr':
       return '<hr>'
     default:

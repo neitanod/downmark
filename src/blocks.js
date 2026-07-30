@@ -14,6 +14,10 @@ const HR = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const ORDERED = /^(\s*)(\d{1,9})[.)]\s+(.*)$/
 const QUOTE = /^\s*>\s?(.*)$/
+// Una tabla necesita DOS líneas para existir: la de encabezados y la separadora con
+// guiones. Se exige la separadora porque sin ella cualquier texto con un pipe —una
+// alternativa escrita "a | b", un comando con tubería— se convertiría en tabla.
+const TABLE_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/
 
 /**
  * parse convierte markdown en un árbol de bloques.
@@ -90,6 +94,40 @@ function parseLines(lines) {
       continue
     }
 
+    // --- Tabla ---
+    // Va antes de las listas y de los párrafos: la separadora (`---|---`) matchea también
+    // el patrón del separador horizontal y el de viñeta, así que si se evaluara después
+    // la tabla se partiría en pedazos.
+    if (lines[i + 1] !== undefined && TABLE_SEP.test(lines[i + 1]) && line.includes('|')) {
+      const header = splitRow(line)
+      const align = splitRow(lines[i + 1]).map(alignOf)
+      i += 2
+      const rows = []
+      // Las filas siguen mientras tengan un pipe. Una línea sin pipe cierra la tabla en
+      // vez de tragársela: quien dejó de escribir celdas empezó otro bloque.
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) {
+        rows.push(splitRow(lines[i]))
+        i++
+      }
+      out.push({
+        type: 'table',
+        align,
+        header: header.map((c) => ({ type: 'cell', children: parseInline(c) })),
+        // Las filas se normalizan al ancho del encabezado: una fila con menos celdas
+        // dejaría columnas faltantes y una con más rompería la alineación. Se completa
+        // con celdas vacías y se recorta el excedente, que es lo que hace legible una
+        // tabla escrita a mano.
+        children: rows.map((cells) => ({
+          type: 'row',
+          children: header.map((_, k) => ({
+            type: 'cell',
+            children: parseInline(cells[k] ?? ''),
+          })),
+        })),
+      })
+      continue
+    }
+
     // --- Listas ---
     const isBullet = BULLET.test(line) && !HR.test(line)
     const isOrdered = ORDERED.test(line)
@@ -105,7 +143,7 @@ function parseLines(lines) {
     // Sin eso, un párrafo escrito en varias líneas se rompería en un bloque por línea y
     // los saltos se verían como espacio doble.
     const para = []
-    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i])) {
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i], lines[i + 1])) {
       para.push(lines[i].trim())
       i++
     }
@@ -115,6 +153,27 @@ function parseLines(lines) {
   return out
 }
 
+// splitRow parte una fila de tabla por pipes.
+//
+// Los pipes de los extremos son opcionales, así que se recortan antes de partir: si no,
+// "| a | b |" daría una celda vacía al principio y otra al final.
+function splitRow(line) {
+  let t = line.trim()
+  if (t.startsWith('|')) t = t.slice(1)
+  if (t.endsWith('|') && !t.endsWith('\\|')) t = t.slice(0, -1)
+  // Un pipe escapado (\|) es contenido, no separador: es la única forma de poner un pipe
+  // dentro de una celda.
+  return t.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
+}
+
+function alignOf(spec) {
+  const s = spec.trim()
+  if (s.startsWith(':') && s.endsWith(':')) return 'center'
+  if (s.endsWith(':')) return 'right'
+  if (s.startsWith(':')) return 'left'
+  return null
+}
+
 function isFenceEnd(line, marker) {
   const t = line.trimEnd()
   return /^`{3,}\s*$/.test(t) && t.trim().length >= marker.length
@@ -122,14 +181,20 @@ function isFenceEnd(line, marker) {
 
 // startsBlock dice si una línea arranca un bloque nuevo, para cortar un párrafo. Se usa
 // solo para eso: la decisión real de qué bloque es la toma el bucle de arriba.
-function startsBlock(line) {
+//
+// Recibe la línea SIGUIENTE porque una tabla no se puede reconocer con una sola: hace
+// falta ver la separadora. Sin eso, un párrafo seguido de una tabla se tragaba la tabla
+// entera —la fila de encabezados no matchea ningún otro bloque— y todo salía como texto
+// con pipes.
+function startsBlock(line, next) {
   return (
     FENCE.test(line) ||
     HR.test(line) ||
     HEADING.test(line) ||
     QUOTE.test(line) ||
     BULLET.test(line) ||
-    ORDERED.test(line)
+    ORDERED.test(line) ||
+    (line.includes('|') && next !== undefined && TABLE_SEP.test(next))
   )
 }
 

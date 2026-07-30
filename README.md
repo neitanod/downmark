@@ -51,7 +51,8 @@ porque ahí se está mostrando texto.
 ### Nodos
 
 Bloques: `paragraph`, `heading` (con `level`), `codeblock` (con `lang` y `value`),
-`bullet`, `ordered`, `item`, `quote`, `hr`.
+`bullet`, `ordered`, `item`, `quote`, `hr`, `table` (con `align`, `header` y filas `row`
+de celdas `cell`).
 Inline: `text` (con `value`), `code` (con `value`), `strong`, `em`, `link` (con `href`).
 
 Todos los que contienen otros llevan `children`.
@@ -59,15 +60,15 @@ Todos los que contienen otros llevan `children`.
 ## Qué soporta
 
 Títulos, párrafos, negrita, cursiva, código inline, código cercado con lenguaje, listas
-con viñetas y numeradas, sublistas por indentación, citas, separadores, links y
-autolinks.
+con viñetas y numeradas, sublistas por indentación, citas, separadores, links, autolinks
+y **tablas** (con alineación por columna y pipes escapados).
 
 ## Qué NO soporta, a propósito
 
 - **HTML crudo.** Un `<script>` en el markdown sale como texto visible. Es la única razón
   por la que `toHTML` se puede ofrecer sin que sea una trampa.
-- Tablas, notas al pie, listas de tareas. Se pueden agregar; no estaban en el 95% de lo
-  que escribimos.
+- Notas al pie, listas de tareas. Se pueden agregar; no estaban en el 95% de lo que
+  escribimos.
 
 ## Decisiones que parecen detalles
 
@@ -94,6 +95,15 @@ Cada una salió de un caso que se veía mal:
   existe.
 - **Un nodo de tipo desconocido se ignora** en vez de romper: quien extienda el parser no
   debería tener que tocar `toHTML` para que el resto siga andando.
+- **Una tabla necesita su línea separadora para existir.** Sin exigirla, `opción a | opción
+  b` o `ls | grep x` se convertirían en tabla.
+- **La tabla se evalúa antes que las listas y los párrafos.** Su separadora (`---|---`)
+  matchea también el patrón del separador horizontal, y la fila de encabezados no matchea
+  ningún otro bloque — así que un párrafo anterior se tragaba la tabla entera.
+- **Las filas se normalizan al ancho del encabezado.** Una fila corta dejaría columnas
+  faltantes; una larga rompería la alineación.
+- **La alineación se emite desde una lista cerrada**, no con el texto del markdown: un
+  `style` armado con texto del usuario es una vía de inyección.
 
 ## Tests
 

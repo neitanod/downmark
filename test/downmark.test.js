@@ -201,3 +201,83 @@ test('marcadores sueltos quedan literales', () => {
   assert.deepEqual(parseInline('2 * 3'), [{ type: 'text', value: '2 * 3' }])
   assert.deepEqual(parseInline('un * suelto'), [{ type: 'text', value: 'un * suelto' }])
 })
+
+// --- Tablas ---
+
+test('tabla básica', () => {
+  const [t] = parse('| a | b |\n|---|---|\n| 1 | 2 |')
+  assert.equal(t.type, 'table')
+  assert.equal(t.header.length, 2)
+  assert.equal(t.children.length, 1)
+  assert.deepEqual(t.header[0].children, [{ type: 'text', value: 'a' }])
+  assert.deepEqual(t.children[0].children[1].children, [{ type: 'text', value: '2' }])
+})
+
+// Los pipes de los extremos son opcionales en markdown.
+test('tabla sin pipes en los extremos', () => {
+  const [t] = parse('a | b\n--- | ---\n1 | 2')
+  assert.equal(t.type, 'table')
+  assert.equal(t.header.length, 2)
+})
+
+test('alineación', () => {
+  const [t] = parse('| i | c | d |\n|:--|:-:|--:|\n| 1 | 2 | 3 |')
+  assert.deepEqual(t.align, ['left', 'center', 'right'])
+})
+
+// Sin la línea separadora NO es una tabla. Es lo que evita que "opción a | opción b" o un
+// comando con tubería se conviertan en tabla.
+test('sin separadora no hay tabla', () => {
+  const nodes = parse('esto | aquello')
+  assert.equal(nodes[0].type, 'paragraph')
+  const conPipe = parse('corré `ls | grep x` así')
+  assert.equal(conPipe[0].type, 'paragraph')
+})
+
+// El caso que se rompía: un párrafo seguido de una tabla. La fila de encabezados no
+// matchea ningún otro bloque, así que el párrafo se tragaba la tabla entera y todo salía
+// como texto con pipes.
+test('un párrafo antes de una tabla no se la traga', () => {
+  const nodes = parse('Mirá esto:\n| a | b |\n|---|---|\n| 1 | 2 |')
+  assert.equal(nodes.length, 2)
+  assert.equal(nodes[0].type, 'paragraph')
+  assert.equal(nodes[1].type, 'table')
+})
+
+// Las filas se normalizan al ancho del encabezado: una fila corta dejaría columnas
+// faltantes y una larga rompería la alineación.
+test('las filas se normalizan al ancho del encabezado', () => {
+  const [t] = parse('| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |')
+  for (const row of t.children) {
+    assert.equal(row.children.length, 3)
+  }
+})
+
+test('markdown dentro de una celda', () => {
+  const [t] = parse('| x |\n|---|\n| **fuerte** |')
+  assert.equal(t.children[0].children[0].children[0].type, 'strong')
+})
+
+// Un pipe escapado es contenido, no separador: es la única forma de poner un pipe en una
+// celda.
+test('pipe escapado dentro de una celda', () => {
+  const [t] = parse('| cmd |\n|---|\n| ls \\| grep |')
+  assert.equal(t.children[0].children.length, 1)
+  assert.equal(t.children[0].children[0].children[0].value, 'ls | grep')
+})
+
+test('la tabla sale a HTML con thead, tbody y alineación', () => {
+  const html = toHTML(parse('| a | b |\n|---|--:|\n| 1 | 2 |'))
+  assert.match(html, /<table><thead><tr><th>a<\/th>/)
+  assert.match(html, /<th style="text-align:right">b<\/th>/)
+  assert.match(html, /<tbody><tr><td>1<\/td>/)
+})
+
+// La alineación sale de una lista cerrada, no del texto del markdown: un style armado con
+// texto del usuario es una vía de inyección.
+test('una alineación inventada no llega al style', () => {
+  const html = toHTML([
+    { type: 'table', align: ['red;background:url(x)'], header: [{ type: 'cell', children: [] }], children: [] },
+  ])
+  assert.ok(!html.includes('background'), html)
+})
